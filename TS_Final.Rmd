@@ -1,0 +1,325 @@
+---
+title: "TS_Fianl"
+output: html_document
+date: "2026-04-30"
+---
+
+## Simulated Data
+```{r}
+trajectory_data = read.csv("C:\\Users\\wrnaf\\OneDrive\\Desktop\\timeseries\\trajectory_data_40.csv")
+
+head(trajectory_data)
+```
+
+## X Position: Observed vs True PLot
+
+```{r}
+library(TSA)
+
+data(trajectory_data)
+plot(trajectory_data$obs_x, type = 'o',
+     main = "X Position: Observed vs True",
+     ylab = "X (Meters)",
+     xlab = "Time (0.1 second",)
+lines(trajectory_data$true_x, col = "red",lwd = 2)
+```
+
+## Y Position: Observed vs True PLot
+
+```{r}
+plot(trajectory_data$obs_y, type = 'o',
+     main = "Y Position: Observed vs True",
+     ylab = "Y (Meters)",
+     xlab = "Time (0.1 second",)
+lines(trajectory_data$true_y, col = "red",lwd = 2)
+```
+
+## Z Position: Observed vs True PLot
+```{r}
+plot(trajectory_data$obs_z, type = 'o',
+     main = "Z Position: Observed vs True",
+     ylab = "Z (Meters)",
+     xlab = "Time (0.1 second",)
+lines(trajectory_data$true_z, col = "red",lwd = 2)
+```
+
+## First Fifference (X,Y,Z)
+
+```{r} 
+
+acf(diff(trajectory_data$obs_x))
+plot(diff(trajectory_data$obs_x), type = 'o')
+
+acf(diff(trajectory_data$obs_y))
+plot(diff(trajectory_data$obs_y), type = 'o')
+
+acf(diff(trajectory_data$obs_z))
+plot(diff(trajectory_data$obs_z), type = 'o')
+```
+
+##Second Difference (Z)
+
+```{r}
+
+
+acf(diff(diff(trajectory_data$obs_z)))
+plot(diff(diff(trajectory_data$obs_z)), type = 'o')
+```
+
+```{r}
+x_stat = diff(trajectory_data$obs_x)
+y_stat = diff(trajectory_data$obs_y)
+z_stat = diff(diff(trajectory_data$obs_z))
+```
+
+## ACF/PACF/EACF Analysis
+
+#### X Dimension
+```{r}
+library(TSA)
+
+acf(x_stat, main = "ACF of Differenced X")
+pacf(x_stat, main = "PACF of Differenced X")
+eacf(x_stat)
+```
+#### Y Dimension
+```{r}
+
+acf(y_stat, main = "ACF of Differenced Y")
+pacf(y_stat, main = "PACF of Differenced Y")
+eacf(y_stat)
+```
+
+#### Z Dimension
+```{r}
+
+acf(z_stat, main = "ACF of Second-Differenced Z")
+pacf(z_stat, main = "PACF of Second-Differenced Z")
+eacf(z_stat)
+```
+
+## X Model Selection
+
+```{r}
+
+x1 = arima(trajectory_data$obs_x, order=c(1,1,1), method="ML")
+x2 = arima(trajectory_data$obs_x, order=c(0,1,2), method="ML")
+x3 = arima(trajectory_data$obs_x, order=c(1,1,2), method ="ML")
+x4 = arima(trajectory_data$obs_x, order=c(0,1,1), method ="ML")
+
+AIC(x1, x2, x3, x4)
+BIC(x1, x2, x3, x4)
+
+
+
+```
+
+#### For X: ARIMA(0,1,1) has the lowest AIC and BIC
+
+```{r}
+Box.test(residuals(x4), lag=20, type="Ljung")
+```
+
+#### Ljung box test also shows mostly white noise. so for X, we have an arima(0,1,1) Model.
+
+
+## Y Model Selection
+
+```{r}
+
+y1 = arima(trajectory_data$obs_y, order=c(0,1,1), method="ML")
+y2 = arima(trajectory_data$obs_y, order=c(0,1,2), method="ML")
+y3 = arima(trajectory_data$obs_y, order=c(1,1,1), method ="ML")
+
+AIC(y1, y2, y3)
+BIC(y1, y2, y3)
+
+```
+
+#### For Y: ARIMA(1,1,1) has the lowest AIC and ARIMA(0,1,1) has the lowest BIC
+
+```{r}
+Box.test(residuals(y1), lag=20, type="Ljung")
+Box.test(residuals(y3), lag=20, type="Ljung")
+```
+
+#### Ljung box test also shows mostly white noise. so for both arima models. Both y1 and y3 are basically equal models for prediction and have clean residuals. Because y1 is simplier we will got with ARIMA(0,1,1)
+
+
+## Z Model Selection
+
+```{r}
+
+z1 = arima(trajectory_data$obs_z, order=c(0,2,1), method="ML")
+z2 = arima(trajectory_data$obs_z, order=c(0,2,2), method="ML")
+z3 = arima(trajectory_data$obs_z, order=c(1,2,1), method ="ML")
+z4 = arima(trajectory_data$obs_z, order=c(1,2,2), method ="ML")
+
+AIC(z1, z2, z3, z4)
+BIC(z1, z2, z3, z4)
+
+```
+
+#### For Z: ARIMA(1,2,2) has the Lowest BIC and AIC
+
+```{r}
+Box.test(residuals(z4), lag=20, type="Ljung")
+```
+
+#### Ljung box test also shows mostly white noise. So for the Z Dimension we have an Arima (1,2,2) model.
+
+
+## Forecasting
+
+
+```{r}
+
+library(forecast)
+
+n = nrow(trajectory_data)
+train_size = floor(0.8 * n)
+
+train_data = trajectory_data[1:train_size, ]
+test_data  = trajectory_data[(train_size + 1):n, ]
+
+
+nrow(test_data)
+nrow(train_data)
+
+x_model = Arima(train_data$obs_x,order = c(0,1,1),include.drift = TRUE)
+y_model = Arima(train_data$obs_y,order = c(0,1,1),include.drift = TRUE)
+z_model = Arima(train_data$obs_z,order = c(1,2,2))
+
+
+
+x_forecast = forecast(x_model, h = 44)
+y_forecast = forecast(y_model, h = 44)
+z_forecast = forecast(z_model, h = 44)
+
+```
+
+
+
+```{r}
+forecast_df = data.frame(time = test_data$time, pred_x = as.numeric(x_forecast$mean), pred_y = as.numeric(y_forecast$mean), pred_z = as.numeric(z_forecast$mean))
+
+head(forecast_df)
+```
+
+
+## 2D Forecast Plots
+
+```{r}
+
+par(mfrow = c(3,1))
+
+# X
+plot(test_data$time, test_data$obs_x,type = "l",col = "red",lwd = 2,main = "X Forecast",xlab = "Time (seconds)", ylab = " Position (meters)")
+
+lines(forecast_df$time, forecast_df$pred_x,col = "blue",lwd = 2)
+lines(test_data$time, test_data$true_x,col = "green", lwd = 2)
+
+legend("topleft",legend = c("Observed", "Forecast", "True"),col = c("red", "blue", "green"),lty = 1, cex = .5)
+
+# Y
+plot(test_data$time, test_data$obs_y,type = "l",col = "red",lwd = 2,main = "Y Forecast",xlab = "Time (seconds)", ylab = "Position (meters)")
+
+lines(forecast_df$time, forecast_df$pred_y,col = "blue",lwd = 2)
+lines(test_data$time, test_data$true_y,col = "green",lwd = 2)
+
+plot(test_data$time, test_data$obs_z,type = "l",col = "red",lwd = 2,main = "Z Forecast",xlab = "Time (seconds)",ylab = "Z Position (meters)")
+
+lines(forecast_df$time, forecast_df$pred_z,col = "blue",lwd = 2)
+lines(test_data$time, test_data$true_z,col = "green",lwd = 2)
+```
+
+
+## 3D Forecast Plot
+
+```{r}
+
+library(plotly)
+
+fig = plot_ly()
+
+fig = add_markers(fig,x = trajectory_data$obs_x, y = trajectory_data$obs_y, z = trajectory_data$obs_z, name = "Observed", marker = list(size = 2))
+
+fig =add_trace(fig,x = trajectory_data$true_x, y = trajectory_data$true_y, z = trajectory_data$true_z,type = "scatter3d",mode = "lines", name = "True Trajectory", line = list(width = 5))
+
+fig = add_markers(fig, x = test_data$obs_x,y = test_data$obs_y,z = test_data$obs_z,name = "Actual Test", marker = list(size = 2))
+
+fig = add_trace(fig,x = forecast_df$pred_x,y = forecast_df$pred_y,z = forecast_df$pred_z,type = "scatter3d",mode = "lines+markers", name = "ARIMA Forecast",line = list(width = 6),marker = list(size = 3))
+
+fig = layout(fig, title = "True vs ARIMA Forecast",scene = list(xaxis = list(title = "X Position (meters)"),yaxis = list(title = "Y Position (meters)"), zaxis = list(title = "Z Position (meters)")))
+
+fig
+
+
+```
+
+## RMSE of Forecast
+```{r}
+rmse_x = sqrt(mean((forecast_df$pred_x - test_data$obs_x)^2))
+rmse_y = sqrt(mean((forecast_df$pred_y - test_data$obs_y)^2))
+rmse_z = sqrt(mean((forecast_df$pred_z - test_data$obs_z)^2))
+
+rmse_x
+rmse_y
+rmse_z
+```
+
+## Physics Implementation
+
+```{r}
+
+z_physics_model = lm(obs_z ~ time + I(time^2), data = train_data)
+z_residuals = residuals(z_physics_model)
+z_error_model = Arima(z_residuals, order = c(1,0,1))
+
+z_physics_forecast = predict(z_physics_model,newdata = data.frame(time = test_data$time))
+z_error_forecast = forecast(z_error_model, h = 44)
+z_better_forecast = z_physics_forecast + as.numeric(z_error_forecast$mean)
+```
+
+
+
+```{r}
+forecast_df = data.frame(time = test_data$time, pred_x = as.numeric(x_forecast$mean), pred_y = as.numeric(y_forecast$mean),pred_z = z_better_forecast)
+```
+
+
+```{r}
+plot(test_data$time, test_data$obs_z,type = "l",col = "red",lwd = 2,main = "Z Forecast",xlab = "Time (seconds)",ylab = "Z Position (meters)")
+
+lines(forecast_df$time, forecast_df$pred_z,col = "blue",lwd = 2)
+lines(test_data$time, test_data$true_z,col = "green",lwd = 2)
+```
+
+
+```{r}
+library(plotly)
+
+fig = plot_ly()
+
+fig = add_markers(fig,x = trajectory_data$obs_x, y = trajectory_data$obs_y, z = trajectory_data$obs_z, name = "Observed", marker = list(size = 2))
+
+fig =add_trace(fig,x = trajectory_data$true_x, y = trajectory_data$true_y, z = trajectory_data$true_z,type = "scatter3d",mode = "lines", name = "True Trajectory", line = list(width = 5))
+
+fig = add_markers(fig, x = test_data$obs_x,y = test_data$obs_y,z = test_data$obs_z,name = "Actual Test", marker = list(size = 2))
+
+fig = add_trace(fig,x = forecast_df$pred_x,y = forecast_df$pred_y,z = forecast_df$pred_z,type = "scatter3d",mode = "lines+markers", name = "ARIMA Forecast",line = list(width = 6),marker = list(size = 3))
+
+fig = layout(fig, title = "True vs ARIMA Forecast",scene = list(xaxis = list(title = "X Position (meters)"),yaxis = list(title = "Y Position (meters)"), zaxis = list(title = "Z Position (meters)")))
+
+fig
+
+```
+
+
+```{r}
+
+rmse_z = sqrt(mean((forecast_df$pred_z - test_data$obs_z)^2))
+
+rmse_z
+```
+
